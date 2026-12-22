@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050507">
+  <meta name="color-scheme" content="dark">
+  <title>棱镜 · A 股市场温度</title>
+  <link rel="icon" type="image/svg+xml" href="/mark.svg">
+  <link rel="preload" href="/vendor/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/hero.css">
+  <link rel="stylesheet" href="/desk.css">
+  <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
+  <script type="module" src="/main.js"></script>
+</head>
+<body>
+  <div id="hero" hidden></div>
+  <div id="desk" hidden>
+    <a class="skip" href="#main">跳到内容</a>
+    <div class="shell">
+      <header id="nav"></header>
+      <main id="main" tabindex="-1"></main>
+      <footer id="foot"></footer>
+    </div>
+  </div>
+  <div id="loading" role="status"><img src="/mark.svg" alt="">棱镜</div>
+  <dialog id="drawer" aria-label="详情"></dialog>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <noscript>请启用 JavaScript，运行本机研究界面。</noscript>
+</body>
+</html>

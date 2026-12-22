@@ -1,0 +1,21 @@
+{
+  "benchmark": "000300",
+  "valuation_sources": {"pe": "csindex", "pb": "csindex"},
+  "start": "2004-12-31",
+  "daily_time": "20:35",
+  "update_enabled": true,
+  "indices": {"000300": "沪深 300", "000905": "中证 500", "000852": "中证 1000", "000001": "上证指数"},
+  "trend_days": 125,
+  "vol_days": 20,
+  "rank_days": 252,
+  "rank_min": 40,
+  "valuation_days": 1210,
+  "valuation_min": 120,
+  "drawdown": 0.2,
+  "fear_weights": {"momentum": 0.25, "volatility": 0.2, "activity": 0.2, "breadth": 0.2, "margin": 0.15},
+  "social": {"window": 60, "min_posts": 10, "min_days": 20, "min_platforms": 2, "weights": {"xhs": 1,"weibo": 1, "douyin": 1}},
+  "temperature_weights": {"fear": 0.5, "broad": 0.5},
+  "split": 0.7,
+  "alert_level": 80,
+  "min_events": 5
+}
