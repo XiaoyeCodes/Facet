@@ -91,6 +91,8 @@ _CLOCK = "部分历史可得时间为估计值，首次采集前的修订无法�
 
 
 def _named_signal(question):
+    if re.search("散户(?:交易)?狂热|狂热指数|小盘偏好", question):
+        return "frenzy"
     if re.search("股债|国债|风险溢价", question):
         return "yield_gap_rank"
     if re.search("大霄|观点指数|观点留痕", question):
@@ -185,6 +187,7 @@ def context(book, question, signal="fear", horizon=20):
     compare = all_signals or bool(re.search(_INCREMENT, q))
     scores = (
         "fear",
+        "frenzy",
         "temperature",
         "broad",
         "view",
@@ -244,6 +247,15 @@ def context(book, question, signal="fear", horizon=20):
             )
     ev = dict(未来交易日=horizon, 事后选择偏差=key == "review", 样本外={})
     out = {"[1]": tape, "[2]": ev}
+    if key == "frenzy":
+        tape["指标说明"] = (
+            "融资强度、小盘成交占比和小盘相对涨幅的历史分位等权平均。"
+            "交易行为代理，无法确认投资者身份。分组检验从首个有效日起切分。"
+        )
+        if book.frenzy_report:
+            tape["当日分项"] = [
+                (x["name"], x["value"], x["rank"]) for x in book.frenzy_report["detail"]["components"]
+            ]
     if key == "hot_and_rich":
         ev["组合规则"] = _JOINT
     if key == "allin" and re.search("满仓|全仓", q) and not re.search("梭哈|all[- ]?in", q):

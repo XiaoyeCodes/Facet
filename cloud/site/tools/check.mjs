@@ -35,15 +35,25 @@ for (const code of Object.keys(m.config.indices)){
   const trace=await api('trace?code='+code+'&date='+trend.date[0]);
   assert.equal(trace.inputs.close.value,trend.close[0]);
   for(const h of [5,20,60]) {
-    for (const question of ['李大霄','小红书讨论量暴增','估值和情绪共振','梭哈','哪些指标有独立预测能力']){
+    for (const question of ['李大霄','小红书讨论量暴增','估值和情绪共振','梭哈','哪些指标有独立预测能力',...(m.signals.frenzy?['散户狂热指数']:[])]){
       let a=await api('ask',{code,horizon:h,question,signal:'fear'});
-      assert(a.local && a.evidence);qa++;
+      assert(a.local && a.evidence);
+      if (question==='散户狂热指数') assert.equal(a.signal,'frenzy');
+      qa++;
     }
-    for(const split of [0.6,0.7,0.8])assert.equal((await api('independent?code='+code+'&horizon='+h+'&split='+split)).length,24)
+    for(const split of [0.6,0.7,0.8])assert.equal((await api('independent?code='+code+'&horizon='+h+'&split='+split)).length,Object.keys(m.signals).length-1)
   }
   for (const signal of Object.keys(m.signals)){
     for(const split of [0.6,0.7,0.8])for(const level of [70,75,80,85,90]){
       const t=await api('backtest?code='+code+'&signal='+signal+'&split='+split+'&threshold='+level);
+      if(signal==='frenzy' && level===80 && split===0.7) {
+        const report=d.frenzy.summary;
+        assert.equal(report.split_date,t.split_date);
+        for (const a of report.rows){
+          const row=t.rows.find(r=>r.period===a.period && r.group===a.group && r.horizon===a.horizon);
+          for(const field of ['n','n_nonoverlap','mean_return','mean_drawdown','mean_volatility']) assert.equal(a[field],row[field]);
+        }
+      }
       assert.equal(t.n_scores,d.counts[signal]);assert.equal(t.threshold,level);
       for(const r of t.rows.filter(r=>['high','low'].includes(r.group))){
         const events=t.events.filter(e=>e.horizon===r.horizon&&e.group===r.group&&(e.period===r.period||r.period==='all'));

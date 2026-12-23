@@ -91,6 +91,13 @@ def public_one(args):
         [
             "close",
             "fear",
+            "frenzy",
+            "frenzy_margin",
+            "frenzy_share",
+            "frenzy_spread",
+            "frenzy_margin_rank",
+            "frenzy_share_rank",
+            "frenzy_spread_rank",
             "price_core",
             "vix",
             "turnover",

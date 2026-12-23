@@ -96,6 +96,7 @@ async function trace(code,date) {
   return out;
 }
 function match(q) {
+  if (/散户(?:交易)?狂热|狂热指数|小盘偏好/.test(q)) return 'frenzy';
   if (/股债|国债|风险溢价/.test(q))return 'yield_gap_rank';
   if (/大霄|观点指数|观点留痕/.test(q))return /留痕|实时|前瞻|当时已|实盘/.test(q)?'view':'review';
   if (/梭哈|all[- ]?in|满仓|全仓/.test(q))return !/梭哈|all[- ]?in/.test(q)?'full':/微博|小红书|抖音/.test(q)&&!/跨平台|多平台/.test(q)?'single':'allin';

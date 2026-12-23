@@ -146,7 +146,7 @@ def create_app(db=None, cfg=None, auto=True):
     @app.get("/api/trends")
     def trends(code: str | None = None, length: int = Query(default=252, ge=0, le=18000)):
         focus = research.get(code)
-        data = focus.history(length, ["close", "temperature", "fear", "broad"])
+        data = focus.history(length, ["close", "temperature", "fear", "broad", "frenzy"])
         dates = data["date"]
         curves = {}
         for key in cfg["indices"]:

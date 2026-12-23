@@ -13,6 +13,7 @@ from .settings import instant
 
 SIGNALS = {
     "fear": "恐惧与贪婪",
+    "frenzy": "散户狂热指数",
     "temperature": "综合市场温度",
     "pe_rank": "滚动 PE 分位",
     "price_core": "三项交易情绪对照",

@@ -113,6 +113,9 @@ def validate(feed, asof):
     job = read("sources")["jobs"][0]
     if job["status"] not in ("ok", "partial") or not job["n"]:
         raise ValueError("No fresh collection")
+    scores = set()
+    if "frenzy" not in meta["signals"]:
+        raise ValueError("Missing retail proxy")
     for code in CODES:
         desk = read(code + "-desk")
         chart = read(code + "-charts")
@@ -129,6 +132,27 @@ def validate(feed, asof):
             raise ValueError(
                 f"Stale or incomplete market data for {code}, expected {asof}"
             )
+        retail = desk["frenzy"]
+        detail, report = retail["detail"], retail["summary"]
+        score = chart["frenzy"][-1]
+        scores.add(score)
+        ranks = [c["rank"] for c in detail["components"]]
+        if (
+            len(ranks) != 3
+            or detail["date"] != asof
+            or detail["score"] != score
+            or desk["latest"]["frenzy"] != score
+            or (score is None) != (None in ranks)
+            or (
+                score is not None
+                and (not 0 <= score <= 100 or abs(sum(ranks) / 3 - score) > 0.000002)
+            )
+            or report["n_scores"] != desk["counts"]["frenzy"]
+            or not report["n_scores"]
+            or report["end"] != asof
+            or report["horizons"] != [5, 20, 60]
+        ):
+            raise ValueError("Invalid retail proxy for " + code)
         paths = read(code + "-paths")
         for h in (5, 20, 60):
             if len(paths[str(h)]) != n or any(
@@ -149,11 +173,14 @@ def validate(feed, asof):
                     test = grid[f"{sp}-{t}"]
                     if (
                         test["horizons"] != [5, 20, 60]
-                        or test["n_days"] != n
+                        or test["n_days"]
+                        != (report["n_days"] if signal == "frenzy" else n)
                         or not test["rows"]
                     ):
                         raise ValueError("Incomplete backtest")
-    return meta["now"], job["status"] == "partial"
+    if len(scores) != 1:
+        raise ValueError("Retail proxy should be the same across all benchmarks")
+    return meta["now"], job["status"] == "partial" or None in scores
 
 
 def pack(feed, **meta):

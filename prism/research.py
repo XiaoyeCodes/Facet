@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from collections import Counter
 from datetime import date
+from functools import cached_property
 from threading import RLock
 
 import numpy as np
 import pandas as pd
 
+from . import frenzy, frenzy_validation
 from .factors import (
     PLATFORMS,
     SIGNALS,
@@ -149,8 +151,10 @@ class Book:
         self.opinion_summary = _opinion_summary(items, dates)
         posts = store.posts(cutoff)
         self.social = aggregate(posts, dates, **cfg["social"])
+        self.retail = frenzy.calculate(store, calendar, cutoff) if days else pd.DataFrame()
         if days:
             self.full = compose(add_factors(self.base, cfg), self.social, items, cfg, calendar)
+            self.full = self.full.join(self.retail)
             self.frame = self.full.dropna(subset=["close"])
         else:
             self.frame = pd.DataFrame(
@@ -248,6 +252,7 @@ class Book:
         for k, page in (
             ("temperature", "overview"),
             ("fear", "fear"),
+            ("frenzy", "frenzy"),
             ("broad", "social"),
             ("xhs", "social"),
             ("pe_rank", "valuation"),
@@ -305,12 +310,22 @@ class Book:
             "spark": _points(self.frame.close.tail(50)),
         }
 
+    @cached_property
+    def frenzy_report(self):
+        if not self.days:
+            return None
+        return {
+            "detail": frenzy.detail(self.retail, self.asof),
+            "summary": frenzy_validation.summary(self.full),
+        }
+
     def dashboard(self):
         return dict(
             self.compact(),
             cutoff=self.cutoff,
             start=self.days[0] if self.days else None,
             social=self.summary,
+            frenzy=self.frenzy_report,
             components=self.components,
             counts=self.counts,
             opinion_summary=self.opinion_summary,
@@ -328,6 +343,7 @@ class Book:
             raise ValueError("选择有效交易日")
         i = self.days.index(day)
         point = _row(self.frame, i)
+        point["frenzy_detail"] = frenzy.detail(self.retail, day)
         i = self.full.index.get_loc(pd.Timestamp(day))
         point["inputs"] = {k: byday.get(day) for k, byday in self.prov.items()}
         point["social"] = [r for r in self.social if r["date"] == day]
@@ -426,6 +442,8 @@ class Book:
         if signal not in SIGNALS:
             raise ValueError("未知信号")
         cohort = self.cohort(vintage)
+        if signal == "frenzy" and (start := cohort[signal].first_valid_index()) is not None:
+            cohort = cohort.loc[start:]
         out = evaluate(
             cohort,
             signal,
@@ -455,16 +473,26 @@ class Book:
             )
         if signal == "fear":
             out["warnings"].append("交易情绪的因子覆盖随历史变化，另有三项对照可检验差异。")
+        if signal == "frenzy":
+            out["warnings"].insert(
+                0, "只从首个有效分数日起划分样本。融资和小盘偏好反映交易行为，无法辨认账户身份。"
+            )
         return out
 
     def independent(self, horizon=20, vintage="history", split=None):
         self._guard()
-        return independent(
-            self.cohort(vintage),
-            [key for key in SIGNALS if key != "review"],
-            horizon=horizon,
-            split=split or self.cfg["split"],
-        )
+        frame = self.cohort(vintage)
+        keys = [key for key in SIGNALS if key != "review"]
+        ratio = split or self.cfg["split"]
+        rows = independent(frame, keys, horizon=horizon, split=ratio)
+        first = frame["frenzy"].first_valid_index()
+        if first is not None and first != frame.index[0]:
+            # Use the same signal clock as the event study, including for peer selection.
+            i = keys.index("frenzy")
+            rows[i] = independent(
+                frame.loc[first:], keys, horizon=horizon, split=ratio
+            )[i]
+        return rows
 
 
 class Research:
