@@ -14,6 +14,7 @@ from email.utils import parsedate_to_datetime
 from functools import lru_cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import sleep
 
 import exchange_calendars as xcals
 import requests
@@ -68,6 +69,25 @@ def _reason(exc: Exception) -> str:
     return type(exc).__name__
 
 
+def _read_with_retry(read):
+    """同一公开 GET 遇瞬时故障时只重试一次，不重试访问限制、证书或数据错误。"""
+    try:
+        return read()
+    except requests.HTTPError as exc:
+        if (
+            exc.response is None
+            or exc.response.status_code not in (408, 500, 502, 503, 504)
+            or exc.response.headers.get("Retry-After")
+        ):
+            raise
+    except (requests.exceptions.SSLError, requests.exceptions.ProxyError):
+        raise
+    except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError):
+        pass
+    sleep(1)
+    return read()
+
+
 @lru_cache(maxsize=1)
 def _base_sessions() -> tuple[date, ...]:
     """显式指定起年，避开 exchange_calendars 默认滚动二十年的起点。"""
@@ -116,7 +136,7 @@ def _sessions() -> tuple[date, ...]:
 def _month_for_update(first: date, hour: datetime) -> tuple[date, ...]:
     """失败时同一小时内不再逐指数重试。下次刷新仍可恢复。"""
     try:
-        return _calendar_month(first.year, first.month, hour.date())
+        return _read_with_retry(lambda: _calendar_month(first.year, first.month, hour.date()))
     except (OSError, KeyError, TypeError, ValueError):
         return ()
 
@@ -125,10 +145,12 @@ def _extend_calendar(last: date, now: datetime, warnings: list[str]) -> tuple[da
     """仅更新时调用。临近日历末日时从深交所月历补充，杜绝从周末规则猜测假期。"""
     with _CALENDAR_LOCK:
         days = _sessions()
-        for _ in range(3):
-            if last + timedelta(days=7) < days[-1]:
-                break
+        # 云端可能从空缓存启动。按需补全至查询月，临近月末时最多再预取一个月。
+        limit = _following_month(last)
+        while last + timedelta(days=7) >= days[-1]:
             first = _following_month(days[-1])
+            if first > limit:
+                break
             month = _month_for_update(first, now.replace(minute=0, second=0, microsecond=0))
             if not _valid_month(first, month):
                 break
@@ -183,11 +205,14 @@ def _zero(value) -> bool:
 
 def _download(url: str, params: dict | None = None) -> requests.Response:
     # 官网公开下载入口。拒绝登录跳转，不附带令牌、私有凭据或浏览器会话。
-    response = requests.get(url, params=params, timeout=(4, 12), allow_redirects=False)
-    response.raise_for_status()
-    if response.status_code != 200:
-        raise _DataError("响应并非公开数据")
-    return response
+    def read():
+        response = requests.get(url, params=params, timeout=(4, 12), allow_redirects=False)
+        response.raise_for_status()
+        if response.status_code != 200:
+            raise _DataError("响应并非公开数据")
+        return response
+
+    return _read_with_retry(read)
 
 
 def _data(url: str, params: dict | None = None):
@@ -254,8 +279,11 @@ def _history(code: str, days: tuple[date, ...], warnings: list[str]) -> list[dic
     if not valid:
         warnings.append(f"{code} 区间内没有可用行情。")
         return []
-    # 查询起日早于有效数据时，官网可能把首个交易日复制到请求首日。
     ordered = sorted(valid)
+    # 官网更新较晚时，成功响应可能只有重叠窗口中的旧行情。
+    if ordered[-1] < days[-1]:
+        warnings.append(f"{code} 本次行情只到 {ordered[-1]}，尚未取得 {days[-1]} 的有效收盘。")
+    # 查询起日早于有效数据时，官网可能把首个交易日复制到请求首日。
     if len(ordered) > 1 and ordered[0] == days[0] and valid[ordered[0]] == valid[ordered[1]]:
         del valid[ordered[0]]
         warnings.append(f"{code} 忽略查询起日的重复补值。")

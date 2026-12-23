@@ -13,6 +13,7 @@ from prism.sources import valuation as source
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(source, "HOME", tmp_path)
+    monkeypatch.setattr(source, "sleep", Mock())
     monkeypatch.setattr(source, "_calendar_month", Mock(return_value=()))
     monkeypatch.setattr(source, "_now", lambda: datetime.fromisoformat("2026-12-22T16:00:00+08:00"))
     monkeypatch.setattr(source.requests, "get", Mock(side_effect=AssertionError("意外联网")))
@@ -172,6 +173,13 @@ def test_quote_outage_keeps_independent_snapshot(monkeypatch):
     assert "请求超时" in a["warnings"][0]
 
 
+def test_delayed_quote_is_reported_without_forward_fill(monkeypatch):
+    mock_data(monkeypatch, [quote("20261221")], snapshot("20261221"))
+    result = source.fetch("000300", "2026-12-18", "2026-12-22")
+    assert {row["date"] for row in result["rows"]} == {"2026-12-21"}
+    assert any("2026-12-21" in w and "2026-12-22" in w for w in result["warnings"])
+
+
 def test_warnings_report_status_without_provider_details(monkeypatch):
     response = Mock(status_code=403)
     mock_data(
@@ -247,6 +255,50 @@ def test_read_only_calendar_and_late_prefetch(monkeypatch):
     source._calendar_month.assert_not_called()
 
 
+def test_cold_start_restores_more_than_a_quarter_across_year_boundary(monkeypatch):
+    # 在已知日历上模拟空缓存的新执行器，验证元旦、春节、五一均按交易所日期处理。
+    regular = source._base_sessions()
+    base = tuple(d for d in regular if d.year < 2026)
+    monkeypatch.setattr(source, "_base_sessions", lambda: base)
+    source._calendar_month.side_effect = lambda year, month, today: tuple(
+        d for d in regular if (d.year, d.month) == (year, month)
+    )
+    mock_data(monkeypatch, [quote("20260430")], snapshot("20260430"))
+    result = source.fetch("000300", "2026-04-30", "2026-04-30")
+    assert not result["warnings"]
+    assert [call.args[:2] for call in source._calendar_month.call_args_list] == [
+        (2026, m) for m in range(1, 6)
+    ]
+    assert source._next_open(date(2025, 12, 31)) == "2026-01-05T09:30:00+08:00"
+    assert source._next_open(date(2026, 2, 13)) == "2026-02-24T09:30:00+08:00"
+    for kind in ("pe", "pb"):
+        assert series(result, kind)[0]["available_at"] == "2026-05-06T09:30:00+08:00"
+    source._sessions.cache_clear()
+    source._calendar_month.reset_mock()
+    assert source._sessions() == tuple(d for d in regular if d < date(2026, 6, 1))
+    source._calendar_month.assert_not_called()
+
+
+def test_calendar_stops_at_unpublished_month_and_recovers_next_hour(monkeypatch):
+    regular = source._base_sessions()
+    base = tuple(d for d in regular if d.year < 2026)
+    monkeypatch.setattr(source, "_base_sessions", lambda: base)
+    jan, feb, mar = [
+        tuple(d for d in regular if (d.year, d.month) == (2026, month)) for month in (1, 2, 3)
+    ]
+    source._calendar_month.side_effect = [requests.Timeout(), jan, (), feb, mar]
+    cutoff = date(2026, 3, 10)
+    now = datetime.fromisoformat("2026-03-10T20:35:00+08:00")
+    assert source._extend_calendar(cutoff, now, []) == base + jan
+    assert source._extend_calendar(cutoff, now, []) == base + jan
+    assert source._calendar_month.call_count == 3
+    assert not source._month_file(feb[0]).exists()
+    assert source._next_open(jan[-1]) is None
+    assert source._extend_calendar(cutoff, now.replace(hour=21), []) == base + jan + feb + mar
+    assert source._calendar_month.call_count == 5
+    source.sleep.assert_called_once_with(1)
+
+
 def test_unpublished_or_corrupt_calendar_stays_offline_until_next_update(monkeypatch):
     regular = source._base_sessions()
     base = tuple(d for d in regular if d < date(2026, 12, 1))
@@ -262,7 +314,9 @@ def test_unpublished_or_corrupt_calendar_stays_offline_until_next_update(monkeyp
     b = source.fetch("000300", "2026-11-30", "2026-12-01")
     assert a == b and a["warnings"]
     assert not series(a, "pe") and not series(a, "pb")
-    assert source._calendar_month.call_count == 1
+    # 第一次查询允许一次短暂故障重试，同一小时的下一次查询复用失败结果。
+    assert source._calendar_month.call_count == 2
+    source.sleep.assert_called_once_with(1)
     assert source._sessions() == base
     assert dest.read_text() == "{"
 
@@ -303,3 +357,75 @@ def test_timeouts_are_bounded_and_redirects_refused(monkeypatch):
     for call in get.call_args_list:
         assert call.kwargs["allow_redirects"] is False
         assert max(call.kwargs["timeout"]) <= 15
+
+
+def http_error(status, headers=None):
+    response = requests.Response()
+    response.status_code = status
+    response.headers.update(headers or {})
+    return response
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        requests.Timeout(),
+        requests.ConnectionError(),
+        requests.exceptions.ChunkedEncodingError(),
+        http_error(408),
+        http_error(500),
+        http_error(502),
+        http_error(503),
+        http_error(504),
+    ],
+)
+def test_transient_retry_keeps_exact_request_units_and_availability(monkeypatch, failure):
+    history, pb = Mock(status_code=200), Mock(status_code=200)
+    history.json.return_value = {"code": "200", "data": [quote("20261221")]}
+    pb.json.return_value = {"code": "200", "data": snapshot("20261221")}
+    get = Mock(side_effect=[failure, history, pb])
+    monkeypatch.setattr(source.requests, "get", get)
+    result = source.fetch("000300", "2026-12-21", "2026-12-21")
+    assert not result["warnings"]
+    assert get.call_args_list[0] == get.call_args_list[1]
+    assert [call.args[0] for call in get.call_args_list] == [
+        source._HISTORY,
+        source._HISTORY,
+        source._SNAPSHOT,
+    ]
+    assert series(result, "amount")[0]["value"] == 267_000_000
+    assert series(result, "pe")[0]["available_at"] == "2026-12-22T09:30:00+08:00"
+    source.sleep.assert_called_once_with(1)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        http_error(401),
+        http_error(403),
+        http_error(404),
+        http_error(429),
+        http_error(503, {"Retry-After": "60"}),
+        requests.exceptions.SSLError(),
+        requests.exceptions.ProxyError(),
+    ],
+)
+def test_access_restrictions_and_certificate_failures_are_not_retried(monkeypatch, failure):
+    get = Mock(side_effect=[failure])
+    monkeypatch.setattr(source.requests, "get", get)
+    with pytest.raises(requests.RequestException):
+        source._download(source._HISTORY)
+    assert get.call_count == 1
+    source.sleep.assert_not_called()
+
+
+def test_retry_exhaustion_preserves_independent_snapshot(monkeypatch):
+    pb = Mock(status_code=200)
+    pb.json.return_value = {"code": "200", "data": snapshot("20261221")}
+    get = Mock(side_effect=[requests.Timeout(), http_error(502), pb])
+    monkeypatch.setattr(source.requests, "get", get)
+    result = source.fetch("000300", "2026-12-21", "2026-12-21")
+    assert [row["series"] for row in result["rows"]] == ["pb"]
+    assert "HTTP 502" in result["warnings"][0]
+    assert get.call_count == 3
+    source.sleep.assert_called_once_with(1)
