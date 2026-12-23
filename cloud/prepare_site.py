@@ -23,6 +23,8 @@ DOCS = (
     "backtesting",
     "bond",
     "data-dictionary",
+    "frenzy-sources",
+    "frenzy",
     "indicators",
     "market-sources",
     "opinion-sources",

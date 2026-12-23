@@ -58,6 +58,7 @@ export const paths = {
   views: '李大霄观点',
   valuation: '估值对照',
   fear: '恐惧与贪婪',
+  frenzy: '散户狂热指数',
   backtest: '历史回测',
   sources: '数据来源',
   ai: 'AI 解读',

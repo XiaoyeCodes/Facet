@@ -160,8 +160,9 @@ export async function download(kind,query) {
   const p=Object.fromEntries(new URLSearchParams(query));
   let rows;
   if(kind==='history'){
-    const fields=['date','fear','price_core','pe_rank','pb_rank','yield_gap_rank','broad','temperature'];
     const h=await load(p.code+'-charts');
+    const fields=['date','fear','price_core','pe_rank','pb_rank','yield_gap_rank','broad','temperature',
+      'frenzy','frenzy_margin','frenzy_share','frenzy_spread','frenzy_margin_rank','frenzy_share_rank','frenzy_spread_rank'].filter(k=>h[k]);
     rows=h.date.map((d,i)=>Object.fromEntries(fields.map(k=>[k,h[k][i]])));
   }else if(kind==='social'||kind==='opinions')rows=(await api(kind+'?'+query)).items;
   else if(kind==='independent')rows=await api('independent?'+query);

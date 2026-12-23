@@ -8,6 +8,8 @@ import pytest
 
 from prism.db import Store
 from prism.frenzy import LAUNCH, calculate, detail
+from prism.research import Book
+from prism.settings import settings
 
 
 def _stamp(day, at="20:35"):
@@ -48,6 +50,21 @@ def market(tmp_path):
             )
     db.save("quotes", rows)
     return db, days
+
+
+def test_dashboard_and_backtest_use_same_clock(market, monkeypatch):
+    db, days = market
+    monkeypatch.setattr("prism.research._sessions", lambda: pd.to_datetime(days).date)
+    cfg = settings()
+    for code in ("000300", "000852"):
+        book = Book(db, code, cfg, _stamp(days[-1]))
+        report = book.dashboard()["frenzy"]
+        assert report["detail"]["score"] == book.latest["frenzy"] == 50
+        assert report["summary"]["start"] == days[140]
+        events = book.test("frenzy", 80, 0.7)
+        extra = next(r for r in book.independent(20, split=0.7) if r["signal"] == "frenzy")
+        assert extra["split_date"] == events["split_date"] == report["summary"]["split_date"]
+        assert book.history(1)["frenzy"] == [50]
 
 
 def test_public_launch_warmup_midrank_and_cap(market):

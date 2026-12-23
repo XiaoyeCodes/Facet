@@ -19,6 +19,7 @@ import {
   reduced,
 } from './ui.js';
 import { overview, valuations, fear } from './markets.js';
+import { frenzy } from './frenzy.js';
 import { views, social, retailTable } from './people.js';
 import { study, researchAI, promptAt } from './study.js';
 import { sourcePage, docTitles, alertList, traceMarkup, renderDoc, importMarkup } from './sources.js';
@@ -36,6 +37,7 @@ const screens = {
   views,
   social,
   fear,
+  frenzy,
   backtest: study,
   ai: researchAI,
   sources: sourcePage,
@@ -50,6 +52,10 @@ const s = {
   platform: 'xhs',
   plot: 'pulse',
   trendRange: '252',
+  frenzyRange: 'year',
+  frenzyPlot: 'score',
+  frenzyTarget: 'returns',
+  frenzyHorizon: '20',
   viewFilter: 'all',
   viewLimit: 15,
   valuationField: 'pe',
@@ -80,6 +86,7 @@ const navNames = {
   views: '李大霄',
   valuation: '估值',
   fear: '恐惧与贪婪',
+  frenzy: '散户狂热',
   backtest: '回测',
   sources: '数据源',
 };
@@ -99,7 +106,11 @@ function heroValues() {
       change: signed(l.change),
       asof: today(),
       benchmark: d.name,
-      caption: l.temperature == null ? '综合分暂缺，等待样本' : labelScore(l.temperature),
+      caption: l.temperature != null
+        ? labelScore(l.temperature)
+        : Number.isFinite(l.frenzy)
+          ? '散户狂热 ' + num(l.frenzy, 1) + ' · 综合待样本'
+          : '综合分暂缺，等待样本',
     },
     {
       key: 'social',
@@ -182,6 +193,11 @@ function readData(page, code) {
     req.history = api('history' + q + '&length=' + length + '&fields=' + fields);
     if (page !== 'fear') req.compare = api('compare');
     if (page === 'overview') req.trends = api('trends' + q + '&length=' + s.trendRange);
+  } else if (page === 'frenzy') {
+    req.frenzyTrend = s.d.frenzy
+      ? api('history' + q + '&fields=frenzy,frenzy_margin_rank,frenzy_share_rank,frenzy_spread_rank&length=0')
+          .catch(() => null)
+      : null;
   } else if (page === 'social') req.social = api('social' + q);
   else if (page === 'views') req.opinions = api('opinions' + q);
   else if (page === 'backtest') {
@@ -218,7 +234,7 @@ async function render({ reset = false, reload = false, local = false, focus = nu
     }
     main.setAttribute('aria-busy', 'true');
   }
-  document.title = isHome ? '棱镜 · A 股市场温度' : paths[page] + ' · 棱镜';
+  document.title = isHome ? '棱镜 · A 股市场温度' : (paths[page] || navNames[page]) + ' · 棱镜';
   try {
     if (!s.d || code !== s.d.code || reload) {
       const d = await api('overview?code=' + code);
@@ -350,6 +366,7 @@ async function setting(key, value) {
   if (key === 'vintage' && value === 'recorded' && s.signal === 'review') s.signal = 'view';
   if (key === 'signal' && value === 'review') s.vintage = 'history';
   const local =
+    ['frenzyRange', 'frenzyPlot', 'frenzyTarget', 'frenzyHorizon'].includes(key) ||
     ['period', 'column', 'plot', 'event', 'platform', 'viewFilter', 'valuationField'].includes(key) ||
     (s.page === 'ai' && key !== 'code');
   await render({ local, focus: key });
@@ -387,6 +404,12 @@ async function action(value) {
   } else if (item === 'test') {
     s.signal = x;
     s.period = 'test';
+    if (s.page === 'frenzy' && x === 'frenzy') {
+      s.horizon = s.frenzyHorizon;
+      s.vintage = 'history';
+      s.threshold = '80';
+      s.split = '0.7';
+    }
     if (s.page === 'social') s.horizon = '20';
     if (x === 'review' || s.page === 'ai') s.vintage = 'history';
     if (s.page === 'ai' && s.answer) {

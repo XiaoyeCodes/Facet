@@ -108,6 +108,7 @@ export function overview(s, specs) {
           },
           { name: '综合温度', data: trends.temperature, color: '#eac8a4', dots: true },
           { name: '宝妈指数', data: trends.broad, dots: true },
+          ...(trends.frenzy ? [{ name: '散户狂热', data: trends.frenzy, color: '#80c9bc' }] : []),
           { name: d.name, data: trends.close, secondary: true, color: '#a3a5d1' },
         ],
       }
@@ -156,7 +157,7 @@ export function overview(s, specs) {
     <p class="status-line">${badge(d.lag ? '行情延迟' : labelScore(l.fear))}<span>${d.asof}</span></p>
     <h3>${d.name} · ${labelScore(l.fear)}区间</h3>
     <p>${Number.isFinite(previous.fear) && Number.isFinite(l.fear) ? '恐贪较前日' + (l.fear >= previous.fear ? '上升 ' : '下降 ') + num(Math.abs(l.fear - previous.fear), 1) + ' 点。' : ''}${rescaled ? '参与评分的因子有变化，部分分差来自权重调整。' : lead ? lead.name + '贡献变化最大。' : ''}${l.broad == null && !rescaled ? '社交样本尚未达标。' : ''}</p></div>`,
-    link('ai', '研究问答'),
+    link('frenzy', '散户狂热 ' + num(l.frenzy, 1)),
     'digest',
   )}
   ${card(

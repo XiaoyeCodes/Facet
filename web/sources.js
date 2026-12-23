@@ -26,6 +26,8 @@ import {
 const titles = { social: '社交样本', valuation: '历史估值', opinions: '公开观点' };
 export const docTitles = {
   indicators: '指标计算与权重',
+  frenzy: '散户狂热指数 · 计算与检验',
+  'frenzy-sources': '散户狂热指数 · 数据依据',
   backtesting: '回测与样本外验证',
   'valuation-sources': '行情与估值',
   'market-sources': '指数日报、融资与 VIX',
@@ -191,6 +193,7 @@ export function traceMarkup(s, p) {
     )
     .join('');
   return `<p>${s.d.name} · ${p.recorded_at ? '本机留痕时间 ' + brief(p.recorded_at) + '，采用当时的输入和参数。' : '按北京时间当日可得信息重建，历史入库时间可能晚于估计的可用时间。'}</p>
+    ${p.frenzy != null ? `<p class="caption">散户狂热 ${num(p.frenzy, 2)} 分 · 融资强度 ${pct(p.frenzy_margin, 2)} · 小盘成交占比 ${pct(p.frenzy_share, 2)} · 相对涨幅 ${num(p.frenzy_spread, 2)} 个百分点</p>` : ''}
     <div class="stats">${metric('恐贪', num(p.fear, 1)) + metric('综合温度', num(p.temperature, 1)) + metric('PE 分位', pct(p.pe_rank, 2))}</div>
     <h3>可用输入</h3><div class="alerts">${inputs || gap('当日没有可用输入')}</div>
     <h3>历史分位复核</h3>${table(

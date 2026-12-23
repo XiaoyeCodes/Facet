@@ -39,6 +39,7 @@ const TOPICS = [
 ];
 const NAV = [
   ['overview', '市场总览'],
+  ['frenzy', '散户狂热'],
   ['backtest', '历史回测'],
   ['sources', '数据来源'],
   ['ai', '研究问答'],
@@ -141,7 +142,7 @@ function staticHome(items) {
   if (first.value || !hasQuote) {
     intro.append(el('strong', '', first.value || missing), el('p', '', summary(first)));
   } else {
-    intro.append(el('strong', 'facet-flat-price', summary(first)), el('p', '', '综合分暂缺，等待样本'));
+    intro.append(el('strong', 'facet-flat-price', summary(first)), el('p', '', first.caption || '综合分暂缺，等待样本'));
   }
   const actions = el('div', 'facet-flat-actions');
   actions.append(control('overview', 'facet-cta', '查看总览  ↗'), control('terms', '', '指标释义  →'));
@@ -852,7 +853,8 @@ function drawNav(stage, rebuild) {
   const navX = tight ? w - x - ai - (fold ? 5.2 : tiny ? 5.7 : 6.55) * size : w * 0.49;
   const pitch = tight ? (fold ? 4.6 : tiny ? 5.1 : 5.8) * size : Math.max(92, w * 0.097);
   const brandEnd = x + logo * 1.29 + name;
-  const available = navX - pitch - size * 2 - brandEnd;
+  const wide = w >= 810;
+  const available = navX - pitch * (wide ? 1.5 : 1) - size * 2 - brandEnd;
   if (available > 55)
     p.text(
       'FACET',
@@ -863,10 +865,10 @@ function drawNav(stage, rebuild) {
       { weight: 550, tracking: 0.18, max: available - 20 },
     );
   NAV.forEach(([key, label], i) => {
-    if (tight && i === 0) return;
+    if ((tight && i === 0) || (!wide && key === 'sources')) return;
     const id = 'nav-' + key;
-    const main = i === 3;
-    const lx = main ? w - x - ai : navX + (i - (tight ? 2 : 1)) * pitch - size * 2;
+    const main = key === 'ai';
+    const lx = main ? w - x - ai : navX + (i - (wide ? 1.5 : tight ? 2 : 1)) * pitch - size * 2;
     const ww = main ? ai : size * 4;
     const pad = fold ? 3 : 6;
     const link = p.link(key, id, lx - pad, y - 20, ww + 2 * pad, 40, label);
@@ -940,7 +942,7 @@ function drawLead(stage) {
     if (item.value)
       p.text('综合分', x + tw + labelSize * 0.78, subY + subSize * 0.12, labelSize, '#b8b7c4');
   } else {
-    p.text('综合分暂缺，等待样本', x, infoY, infoSize, '#b7b6c1', { max: w * (mobile ? 0.5 : 0.22) });
+    p.text(item.caption || '综合分暂缺，等待样本', x, infoY, infoSize, '#b7b6c1', { max: w * (mobile ? 0.5 : 0.22) });
   }
   if (hasQuote) {
     const y = highlightPrice ? subY : infoY;

@@ -389,6 +389,11 @@
     margin-top: 4px;
   }
 }
+@media (max-width: 810px) {
+  .facet-flat-nav a[href="#sources"] {
+    display: none;
+  }
+}
 @media (max-width: 540px) {
   .facet-flat-nav {
     gap: 12px;
