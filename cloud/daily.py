@@ -14,6 +14,7 @@ import time
 import zipfile
 from datetime import time as clock
 from datetime import timedelta
+from pathlib import Path
 
 import requests
 
@@ -190,6 +191,8 @@ def main():
     subprocess.run([sys.executable, "-m", "cloud.export_public"], check=True)
     feed = HOME / "output" / "feed"
     generated, partial = validate(feed, asof)
+    verifier = Path(__file__).parent / "site" / "tools" / "check.mjs"
+    subprocess.run(["node", str(verifier), str(feed)], check=True)
     revision = now().strftime("%Y%m%d%H%M%S-") + secrets.token_hex(6)
     state = archive(HOME)
     path = "/api/checkpoint/" + revision

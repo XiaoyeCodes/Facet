@@ -8,8 +8,6 @@ from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 
-if not os.environ.get("PRISM_HOME"):
-    raise RuntimeError("Set PRISM_HOME to a dedicated, public-only export database")
 import numpy as np
 
 from prism import ai, validation
@@ -19,6 +17,8 @@ from prism.research import Book
 from prism.settings import now, settings
 from prism.update import registry
 
+if not os.environ.get("PRISM_HOME"):
+    raise RuntimeError("Set PRISM_HOME to a dedicated, public-only export database")
 OUT = Path(os.environ["PRISM_HOME"]) / "output" / "feed"
 OUT.mkdir(parents=True, exist_ok=True)
 CODES = settings()["indices"]
