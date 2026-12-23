@@ -4,6 +4,10 @@ import {
 
 const horizons = { 5: '5 日', 20: '20 日', 60: '60 日' };
 const periods = { all: '全样本', train: '开发期', test: '样本外' };
+const modes = { grid: '九组参数', strategies: '六种策略' };
+const pairs = Object.fromEntries([10, 15, 20].flatMap((low) =>
+  [20, 30, 40].map((cap) => [low + '-' + cap, low + ' 分 / ' + cap + '%']),
+));
 const names = {
   combo: '拐点 + 低估值', turn: '情绪拐点', value: '估值共振',
   ice: '冰点', panic: '双重恐慌', deep: '深跌共振',
@@ -102,23 +106,96 @@ function strategies(rows, active, h, p) {
   );
 }
 
-function details(r, active, h) {
+function trades(r, h, originalDates) {
   const events = [...(r?.events || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const data = events.map((e) => [
-    e.date ? btn(date(e.date), 'trace:' + e.date, '', 'text') : '—',
+    e.date ? btn(date(e.date), 'trace:' + e.date, '', 'text') +
+      (originalDates && !originalDates.has(e.date) ? ' ' + badge('新增') : '') : '—',
     date(e.entry_date), date(e.exit_date), signed(e.return_pct), signed(e.drawdown_pct),
     num(e.frenzy, 2), pct(e.pe_rank, 2), num(e.fear, 2), signed(e.drawdown), date(e.ice_date),
   ]);
-  return card(
-    '信号与交易明细',
-    `<p class="summary-text">${rules[active]}</p>
-     <p class="caption">信号出现后的下一个交易日收盘入场，持有 ${h} 个交易日。${events.length ? '点击信号日追溯当日指标。' : ''}</p>` +
+  return `<p class="caption">信号出现后的下一个交易日收盘入场，持有 ${h} 个交易日。${events.length ? '点击信号日追溯当日指标。' : ''}</p>` +
     (data.length ? table(
-      ['信号日', '入场日', '退出日', '持有收益', '持有期回撤', '狂热指数', 'PE 分位', '恐贪指数', '信号日回撤', '冰点日'],
+      ['信号日', '入场日', '退出日', '持有收益', '持有期回撤', '狂热指数', 'PE 分位', '恐贪指数', '信号日回撤', '最近低分日'],
       data,
       `共 ${num(events.length, 0)} 笔，按信号日倒序排列。持有期回撤取入场至退出期间从前高到后续低点的最大跌幅。信号日回撤按当时可用历史最高收盘价计算。`,
-    ) : gap('暂无可展示的交易', '所选区间缺少完整交易记录，可查看全样本或切换其他策略。')),
+    ) : gap('暂无可展示的交易', '所选区间缺少完整交易记录，可查看全样本或切换其他条件。'));
+}
+
+function details(r, active, h) {
+  return card(
+    '信号与交易明细',
+    `<p class="summary-text">${rules[active]}</p>` + trades(r, h),
     select('bottomStrategy', names, active, '策略'),
+  );
+}
+
+function parameterTable(d, rows, pair, h, p) {
+  const match = (v) => v.pair === pair && Number(v.horizon) === h;
+  const periodsForPair = d.grid.rows.filter(match);
+  const summaryLine = (p) => {
+    const item = periodsForPair.find((v) => v.period === p);
+    return metric(periods[p] + '平均收益', signed(item?.mean_return), num(item?.n, 0, ' 笔') + ' · 胜率 ' + pct(item?.win_rate));
+  };
+  const selected = rows[pair];
+  const signature = (r) => (r?.events || []).map((e) => e.date).join('|');
+  const twins = selected?.n ? Object.values(rows).filter((r) => r.pair !== pair && signature(r) === signature(selected)) : [];
+  const same = twins.length ? '本区间与 ' + twins.map((r) => pairs[r.pair]).join('、') + ' 的入场日期完全相同。' : '';
+
+  const values = Object.values(rows);
+  const days = new Set(values.flatMap((r) => (r.events || []).map((e) => e.date)));
+  const largest = Math.max(0, ...values.map((r) => r.n || 0));
+  const warning = !largest ? '暂无完整交易。' : largest < 5
+    ? `每组最多 ${largest} 笔，样本不足。` : '相同日期的交易不能重复计作独立证据。';
+  const max = Math.max(0, ...values.map((r) => Math.abs(r.mean_return || 0)));
+  const highs = Object.fromEntries(['n', 'win_rate', 'mean_return'].map((field) =>
+    [field, Math.max(...values.filter((r) => r.n && finite(r[field])).map((r) => r[field]))],
+  ));
+  const mark = (r, field, value) => r?.[field] === highs[field] ? `<strong>${value}</strong>` : value;
+  const data = Object.entries(pairs).map(([key, label]) => {
+    const r = rows[key];
+    const pick = `<button type="button" class="table-btn ${pair === key ? 'selected' : ''}" data-set="bottomPair" data-value="${key}" aria-pressed="${pair === key}">${label}</button>`;
+    return [
+      pick, mark(r, 'n', num(r?.n, 0)) + ' / ' + num(r?.raw_n, 0),
+      mark(r, 'win_rate', pct(r?.win_rate)), mark(r, 'mean_return', signed(r?.mean_return)),
+      bar(r?.mean_return, max), signed(r?.median_return), signed(r?.worst_drawdown),
+      signed(r?.excess_return, 2, ''), num(r?.added_n, 0) + ' / ' + num(r?.dropped_n, 0),
+      signed(r?.added_mean), signed(r?.ex_best),
+    ];
+  });
+  const original = rows['10-20'];
+  return card(
+    '拐点与估值 · ' + pairs[pair],
+    `<p class="summary-text">狂热指数跌到低分线以下后，首次高于 20 分，且当天 PE 历史分位低于上限。</p>
+     <div class="stats" aria-live="polite">${summaryLine('all')}${summaryLine('train')}${summaryLine('test')}${metric('本区间去掉最佳一笔', signed(selected?.ex_best), selected?.n >= 2 ? '其余交易平均收益' : '至少需要 2 笔')}</div>
+     <p class="caption">九组共 ${days.size} 个不同信号日。${warning}${same}粗体为各列最高值。点击参数可切换明细。</p>` +
+    table(
+      ['低分线 / PE 上限', '去重 / 原始', '胜率', '平均收益', '均值对比', '中位收益', '最深回撤', '超额（百分点）', '新增 / 移出', '新增均值', '去掉最佳一笔'],
+      data,
+      `每组单独去重，相邻信号至少相隔 ${h} 个交易日。原始数仅含持有期已满的信号。超额为平均收益减去同期全部合格日均值（${signed(original?.baseline)}）。新增和移出均对比原版 10 分 / 20% 去重后的信号日。较早触发的信号可能替换原有日期。`,
+    ),
+    badge(periods[p] + ' · ' + h + ' 日'),
+  );
+}
+
+function parameterDetails(d, rows, pair, h) {
+  const r = rows[pair];
+  const picker = select('bottomPair', pairs, pair, '低分线 / PE 上限');
+  if (!r) return card('所选参数 · 信号明细', gap('暂无本组数据', '请切换参数或等待更新。'), picker);
+  const original = rows['10-20'];
+  const dates = original && new Set((original.events || []).map((e) => e.date));
+  const current = d.grid.latest?.find((v) => v.pair === pair);
+  const status = !current || !finite(d.latest?.frenzy) ? '暂无信号数据'
+    : current.hit ? '满足所选条件'
+    : current.armed_since ? date(current.armed_since) + ' 进入低分区，等待首次突破 20 分'
+    : '未触发所选条件';
+  return card(
+    '信号明细 · ' + periods[r.period] + ' · ' + h + ' 日',
+    `<div class="inline">${sample(r)}<span>${periods[r.period]}共 ${num(r.n, 0)} 笔，盈利 ${num(r.wins, 0)} 笔，信号分布在 ${num(r.years, 0)} 个自然年。</span></div>
+     <div class="stats">${metric('持有期平均最大回撤', signed(r.mean_drawdown))}${metric('最差收益', signed(r.worst_return))}${metric('新增交易平均收益', signed(r.added_mean), num(r.added_n, 0, ' 笔') + ' · 对比原版')}${metric('同期等距基准', signed(r.base_thin), '按持有期去重')}</div>
+     <p class="caption">${date(d.asof)} · ${status}。开发期剔除跨越 ${date(d.split_date)} 的持仓，样本外从该日起算。反复查看样本外结果再调参仍可能过拟合。</p>` +
+    trades(r, h, dates),
+    picker,
   );
 }
 
@@ -127,13 +204,24 @@ export function bottom(s, specs) {
   const h = Object.hasOwn(horizons, s.bottomHorizon) ? Number(s.bottomHorizon) : 20;
   const p = Object.hasOwn(periods, s.bottomPeriod) ? s.bottomPeriod : 'test';
   const active = Object.hasOwn(names, s.bottomStrategy) ? s.bottomStrategy : 'combo';
+  const pair = Object.hasOwn(pairs, s.bottomPair) ? s.bottomPair : '15-30';
+  const hasGrid = Boolean(d?.grid?.rows?.length);
+  const mode = hasGrid && s.bottomMode !== 'strategies' ? 'grid' : 'strategies';
+  const query = 'code=' + encodeURIComponent(s.code) + '&horizon=' + h + '&period=' + p;
   const heading = boxTitle(
     '抄底策略回测',
-    d?.start ? range(d, p) + ' · 按交易日去重 · 导出包含六种策略' : '散户狂热指数与估值、恐慌和回撤信号',
-    methods('bottom', '计算口径') + (d?.rows?.length ? saveCSV('bottom', '导出明细', 'code=' + encodeURIComponent(s.code) + '&horizon=' + h + '&period=' + p) : ''),
+    d?.start ? range(d, p) + ' · 按交易日去重' : '散户狂热指数与估值、恐慌和回撤信号',
+    methods('bottom', '计算口径') + (mode === 'grid' ? saveCSV('grid', '导出九组明细', query)
+      : d?.rows?.length ? saveCSV('bottom', '导出六种策略明细', query) : ''),
   );
   if (!d?.rows?.length) return heading + card('', gap('暂无回测数据', '请检查散户狂热指数与历史行情覆盖范围。', link('frenzy', '查看散户狂热指数')));
+  const controls = `<div class="filter-row">${hasGrid ? tabs('bottomMode', modes, mode, '回测内容') : ''}${tabs('bottomPeriod', periods, p, '样本区间')}${tabs('bottomHorizon', horizons, h, '持有周期')}</div>`;
+  if (mode === 'grid') {
+    const rows = Object.fromEntries(d.grid.rows
+      .filter((r) => r.period === p && Number(r.horizon) === h && Object.hasOwn(pairs, r.pair))
+      .map((r) => [r.pair, r]));
+    return heading + controls + parameterTable(d, rows, pair, h, p) + parameterDetails(d, rows, pair, h);
+  }
   const rows = Object.fromEntries(d.rows.filter((r) => r.period === p && Number(r.horizon) === h && Object.hasOwn(names, r.strategy)).map((r) => [r.strategy, r]));
-  const controls = `<div class="filter-row">${tabs('bottomPeriod', periods, p, '样本区间')}${tabs('bottomHorizon', horizons, h, '持有周期')}</div>`;
   return heading + controls + summary(d, rows, h) + strategies(rows, active, h, p) + details(rows[active], active, h);
 }

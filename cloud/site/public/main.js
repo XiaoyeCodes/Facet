@@ -58,6 +58,8 @@ const s = {
   trendRange: '252',
   frenzyRange: 'year',
   bottomHorizon: '20',
+  bottomMode: 'grid',
+  bottomPair: '15-30',
   bottomPeriod: 'test',
   bottomStrategy: 'combo',
   frenzyPlot: 'score',
@@ -354,7 +356,7 @@ async function setting(key, value) {
   if (key === 'vintage' && value === 'recorded' && s.signal === 'review') s.signal = 'view';
   if (key === 'signal' && value === 'review') s.vintage = 'history';
   const local =
-    ['bottomHorizon', 'bottomPeriod', 'bottomStrategy'].includes(key) ||
+    ['bottomHorizon', 'bottomPeriod', 'bottomStrategy', 'bottomMode', 'bottomPair'].includes(key) ||
     ['frenzyRange', 'frenzyPlot', 'frenzyTarget', 'frenzyHorizon'].includes(key) ||
     ['period', 'column', 'plot', 'event', 'platform', 'viewFilter', 'valuationField'].includes(key) ||
     (s.page === 'ai' && key !== 'code');
