@@ -161,6 +161,9 @@ def validate(feed, asof):
             or (current is None) != (score is None)
             or (score is not None and abs(current - score) > 1e-6)
             or len(bottom["rows"]) != 54
+            or len(bottom["grid"]["rows"]) != 81
+            or len(bottom["grid"]["latest"]) != 9
+            or bottom["grid"]["recovery"] != 20
         ):
             raise ValueError("Stale or incomplete bottom study for " + code)
         for h in (5, 20, 60):

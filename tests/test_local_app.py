@@ -43,6 +43,9 @@ def test_cold_status_and_metadata_are_offline(clean):
     assert all(not r["events"] and r["mean_return"] is None for r in study["rows"])
     assert clean.get("/api/export/bottom?period=test&horizon=5").status_code == 200
     assert clean.get("/api/export/bottom?period=bad").status_code == 422
+    assert len(study["grid"]["rows"]) == 81
+    assert "low,cap" in clean.get("/api/export/grid?period=train&horizon=60").text
+    assert clean.get("/api/export/grid?horizon=7").status_code == 422
     assert not clean.get("/api/social").json()["items"]
     assert clean.get("/api/trace?date=2008-01-01").status_code == 422
     assert clean.get("/api/backtest").status_code == 422

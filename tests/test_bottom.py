@@ -220,3 +220,82 @@ def test_holdout_cannot_change_train_rows_or_split():
     assert [r for r in early["rows"] if r["period"] == "train"] == [
         r for r in late["rows"] if r["period"] == "train"
     ]
+    assert [r for r in early["grid"]["rows"] if r["period"] == "train"] == [
+        r for r in late["grid"]["rows"] if r["period"] == "train"
+    ]
+
+
+def _pairs(result, horizon=5, period="all"):
+    return {
+        r["pair"]: r
+        for r in result["grid"]["rows"]
+        if r["period"] == period and r["horizon"] == horizon
+    }
+
+
+@pytest.mark.parametrize("low", [10, 15, 20])
+@pytest.mark.parametrize("cap", [20, 30, 40])
+def test_grid_strict_thresholds_and_current_signal(low, cap):
+    frame = _frame(25)
+    frame["pe_rank"] = cap - 0.1
+    frame.loc[frame.index[[0, 6, 12, 13, 14]], "frenzy"] = [
+        low,
+        low - 0.1,
+        low - 0.1,
+        20,
+        20.1,
+    ]
+    frame.loc[frame.index[7], "pe_rank"] = cap
+    pair = f"{low}-{cap}"
+    current = report(frame.iloc[:15])
+    assert next(x for x in current["grid"]["latest"] if x["pair"] == pair)["hit"]
+    assert _pairs(current)[pair]["raw_n"] == 0
+    row = _pairs(report(frame))[pair]
+    assert row["n"] == row["raw_n"] == row["wins"] == 1
+    assert row["events"][0]["ice_date"] == _date(frame, 12)
+    assert row["events"][0]["date"] == _date(frame, 14)
+    assert row["years"] == 1 and row["ex_best"] is None
+
+
+def test_relaxed_signal_can_replace_an_original_trade():
+    frame = _frame(20)
+    frame["pe_rank"] = 10.0
+    frame.loc[frame.index[[0, 2, 5]], "frenzy"] = [14, 8, 9]
+    result = report(frame)
+    original = _row(result, "combo")
+    pairs = _pairs(result)
+    for key in original:
+        assert original[key] == pairs["10-20"][key]
+    row = pairs["15-30"]
+    assert (row["raw_n"], row["n"]) == (3, 2)
+    assert row["dropped_n"] == 1 and row["added_n"] == 2
+    assert [e["date"] for e in row["events"]] == [_date(frame, 1), _date(frame, 6)]
+    assert row["added_mean"] == pytest.approx(row["mean_return"])
+    assert row["ex_best"] == pytest.approx(row["worst_return"])
+    assert row["events"][0]["exit_date"] == row["events"][1]["entry_date"]
+
+
+def test_grid_missing_data_reset_and_consumption():
+    frame = _frame(24)
+    frame["pe_rank"] = 19.0
+    frame.loc[frame.index[[0, 1, 6]], "frenzy"] = [5, np.nan, 9]
+    frame.loc[frame.index[7], "pe_rank"] = np.nan
+    result = report(frame)
+    assert len(result["grid"]["rows"]) == 81
+    assert all(r["raw_n"] == r["n"] == 0 for r in result["grid"]["rows"])
+    assert all(
+        x["armed_since"] is None and not x["hit"] for x in result["grid"]["latest"]
+    )
+
+
+def test_grid_uses_pre_split_history_and_purges_unfinished_trades():
+    frame = _frame(55, "2023-06-01")
+    frame["pe_rank"] = 25
+    cut = frame.index.get_loc("2023-06-28")
+    frame.loc[frame.index[[cut - 4, cut - 1]], "frenzy"] = [11, 14]
+    result = report(frame)
+    assert _pairs(result, period="train")["15-30"]["n"] == 0
+    entry = _pairs(result, period="test")["15-30"]["events"][0]
+    assert entry["date"] == "2023-06-28"
+    assert entry["ice_date"] == "2023-06-27"
+    assert _pairs(result, period="all")["15-30"]["events"][0]["date"] < entry["date"]

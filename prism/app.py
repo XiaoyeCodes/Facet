@@ -301,16 +301,24 @@ def create_app(db=None, cfg=None, auto=True):
         period: str = "test",
     ):
         b = research.get(code)
-        if kind == "bottom":
+        if kind in ("bottom", "grid"):
             if period not in ("all", "train", "test") or horizon not in (5, 20, 60):
                 raise ValueError("无效的回测区间或持有期")
+            study = b.bottom_report
+            if kind == "grid":
+                study = study["grid"]
             rows = [
-                dict(code=b.code, strategy=r["strategy"], period=period, horizon=horizon, **event)
-                for r in b.bottom_report["rows"]
+                dict(
+                    code=b.code, strategy=r["strategy"], period=period, horizon=horizon,
+                    **({"low": r["low"], "cap": r["cap"]} if kind == "grid" else {}),
+                    **event,
+                )
+                for r in study["rows"]
                 if r["period"] == period and r["horizon"] == horizon
                 for event in r["events"]
             ]
-            keys = list(rows[0]) if rows else ["code", "strategy", "period", "horizon", "date"]
+            params = ["low", "cap"] if kind == "grid" else []
+            keys = list(rows[0]) if rows else ["code", "strategy", "period", "horizon", *params, "date"]
         elif kind == "history":
             data = b.history(0)
             rows = [dict(zip(data.keys(), v)) for v in zip(*data.values())]

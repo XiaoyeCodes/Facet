@@ -25,7 +25,12 @@ globalThis.fetch=async path=>{
   return new Response(fs.readFileSync(resolve(directory,path.split('/').pop())));
 };
 const {api}=await import('../public/cloud.js');
-let combos=0, qa=0, strategies=0;
+let combos=0, qa=0, strategies=0, gridRows=0;
+const average = xs => xs.reduce((s,x)=>s+x,0)/xs.length;
+const closeEnough = (x,y) => {
+  if(y===null) assert.equal(x,null);
+  else assert(Number.isFinite(x) && Math.abs(x-y)<1e-7);
+};
 for (const code of Object.keys(m.config.indices)){
   let d=feed(code+'-desk');
   assert(d.asof && d.gaps.length===0);
@@ -35,13 +40,42 @@ for (const code of Object.keys(m.config.indices)){
   const dates=feed(code+'-charts').date, paths=feed(code+'-paths');
   const positions=new Map(dates.map((day,i)=>[day,i]));
   assert.equal(study.rows.length,54);
-  for (const strategy of ['ice','turn','value','panic','deep','combo']){
+  const grid=study.grid;
+  assert.equal(grid.rows.length,81);
+  assert.equal(grid.latest.length,9);
+  assert.equal(grid.recovery,20);
+  const pairs=[10,15,20].flatMap(low=>[20,30,40].map(cap=>low+'-'+cap));
+  assert.deepEqual(grid.latest.map(x=>x.pair),pairs);
+  for (const strategy of ['ice','turn','value','panic','deep','combo',...pairs]){
     for(const period of ['all','train','test'])for(const h of [5,20,60]){
-      const r=study.rows.find(x=>x.strategy===strategy && x.period===period && x.horizon===h);
+      const isGrid=pairs.includes(strategy);
+      const subset=x=>x.period===period && x.horizon===h;
+      const r=isGrid?grid.rows.find(x=>x.pair===strategy && subset(x)):
+        study.rows.find(x=>x.strategy===strategy && subset(x));
       assert(r && r.n===r.events.length && r.raw_n>=r.n);
+      if(isGrid){
+        assert.equal(r.low+'-'+r.cap,strategy);
+        const original=study.rows.find(x=>x.strategy==='combo' && subset(x));
+        if(strategy==='10-20'){
+          for(const key of Object.keys(original))assert.deepEqual(r[key],original[key]);
+        }
+        const base=new Set(original.events.map(e=>e.date));
+        const added=r.events.filter(e=>!base.has(e.date));
+        assert.equal(r.added_n,added.length);
+        assert.equal(r.dropped_n,base.size+added.length-r.n);
+        closeEnough(r.added_mean,added.length?average(added.map(e=>e.return_pct)):null);
+        const ret=r.events.map(e=>e.return_pct).sort((a,b)=>a-b);
+        assert.equal(r.wins,ret.filter(x=>x>0).length);
+        closeEnough(r.win_rate,r.n?100*r.wins/r.n:null);
+        closeEnough(r.ex_best,r.n>1?average(ret.slice(0,-1)):null);
+        closeEnough(r.median_return,r.n?(ret[(r.n-1)>>1]+ret[r.n>>1])/2:null);
+        assert.equal(r.years,new Set(r.events.map(e=>e.date.slice(0,4))).size);
+      }
       let next=0;
       for(const e of r.events){
         const i=positions.get(e.date);
+        if(isGrid)assert(positions.get(e.ice_date)<i && e.frenzy>20 &&
+          Number.isFinite(e.pe_rank) && e.pe_rank<r.cap);
         assert(i>=next && paths[h][i]);
         next=i+h;
         assert.equal(e.entry_date,dates[i+1]);
@@ -55,7 +89,7 @@ for (const code of Object.keys(m.config.indices)){
         if(r.n)assert(Math.abs(r.events.reduce((a,b)=>a+b[key],0)/r.n-r[field])<1e-7);
         else assert.equal(r[field],null);
       }
-      strategies++;
+      if(isGrid)gridRows++;else strategies++;
     }
   }
   const trend=await api('trends?code='+code+'&length=252');
@@ -98,4 +132,4 @@ for (const code of Object.keys(m.config.indices)){
   }
   console.log(code,d.asof,d.n);
 }
-console.log({combos,qa,strategies,files:list.length});
+console.log({combos,qa,strategies,gridRows,files:list.length});
