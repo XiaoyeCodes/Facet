@@ -19,7 +19,7 @@ import {
   reduced,
 } from './ui.js';
 import { overview, valuations, fear } from './markets.js';
-import { views, social } from './people.js';
+import { views, social, retailTable } from './people.js';
 import { study, researchAI, promptAt } from './study.js';
 import { sourcePage, docTitles, alertList, traceMarkup, renderDoc, importMarkup } from './sources.js';
 import { createHero } from './hero.js';
@@ -298,10 +298,10 @@ function modal(title, html) {
   drawer.scrollTop = 0;
   return id;
 }
-async function loadModal(title, route, format) {
+async function loadModal(title, route, format, payload) {
   const id = modal(title, '<p>读取中…</p>');
   try {
-    const q = await api(route);
+    const q = await api(route, payload);
     if (drawer.open && id === dialogSerial) modal(title, format(q));
   } catch (e) {
     if (drawer.open && id === dialogSerial) modal(title, `<p>${E(e.message)}</p>`);
@@ -362,6 +362,7 @@ async function action(value) {
   else if (item === 'alerts') modal('观察提醒', alertList(s));
   else if (item === 'doc') await loadModal(docTitles[x] || '研究手册', 'docs/' + x, renderDoc);
   else if (item === 'trace') await showTrace(x);
+  else if (item === 'retail') await loadModal('沪市个人 A 股新开户', 'retail', retailTable, {});
   else if (item === 'job')
     modal(
       '采集提示',

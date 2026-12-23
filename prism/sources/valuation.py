@@ -21,7 +21,7 @@ import requests
 from pypdf import PdfReader
 
 from ..settings import HOME
-from .market import _calendar_month
+from .market import _calendar_month, _read_with_retry
 
 _CN = timezone(timedelta(hours=8))
 _CALENDAR_LOCK = threading.Lock()
@@ -67,25 +67,6 @@ def _reason(exc: Exception) -> str:
     if isinstance(exc, requests.Timeout):
         return "请求超时"
     return type(exc).__name__
-
-
-def _read_with_retry(read):
-    """同一公开 GET 遇瞬时故障时只重试一次，不重试访问限制、证书或数据错误。"""
-    try:
-        return read()
-    except requests.HTTPError as exc:
-        if (
-            exc.response is None
-            or exc.response.status_code not in (408, 500, 502, 503, 504)
-            or exc.response.headers.get("Retry-After")
-        ):
-            raise
-    except (requests.exceptions.SSLError, requests.exceptions.ProxyError):
-        raise
-    except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError):
-        pass
-    sleep(1)
-    return read()
 
 
 @lru_cache(maxsize=1)
@@ -136,7 +117,7 @@ def _sessions() -> tuple[date, ...]:
 def _month_for_update(first: date, hour: datetime) -> tuple[date, ...]:
     """失败时同一小时内不再逐指数重试。下次刷新仍可恢复。"""
     try:
-        return _read_with_retry(lambda: _calendar_month(first.year, first.month, hour.date()))
+        return _read_with_retry(lambda: _calendar_month(first.year, first.month, hour.date()), sleep)
     except (OSError, KeyError, TypeError, ValueError):
         return ()
 
@@ -212,7 +193,7 @@ def _download(url: str, params: dict | None = None) -> requests.Response:
             raise _DataError("响应并非公开数据")
         return response
 
-    return _read_with_retry(read)
+    return _read_with_retry(read, sleep)
 
 
 def _data(url: str, params: dict | None = None):

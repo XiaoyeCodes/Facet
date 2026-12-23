@@ -21,7 +21,7 @@ from .db import Store, dumps
 from .factors import PLATFORMS, SIGNALS, UNITS
 from .research import Research
 from .settings import ROOT, now, settings
-from .sources import opinions, social
+from .sources import opinions, retail, social
 from .update import VAL_FIELDS, Updates, registry
 
 
@@ -195,6 +195,13 @@ def create_app(db=None, cfg=None, auto=True):
     def posts(code: str | None = None):
         b = research.get(code)
         return {"items": b.social, "summary": b.summary}
+
+    @app.post("/api/retail")
+    def retail_report():
+        try:
+            return retail.fetch()
+        except ValueError as exc:
+            raise HTTPException(503, str(exc)) from None
 
     @app.get("/api/sources")
     def sources():

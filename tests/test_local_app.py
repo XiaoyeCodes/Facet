@@ -47,6 +47,14 @@ def test_cold_status_and_metadata_are_offline(clean):
     )
 
 
+def test_retail_requires_local_post(clean, monkeypatch):
+    data = {"items": [], "asof": "2025-12"}
+    monkeypatch.setattr(app.retail, "fetch", lambda: data)
+    assert clean.get("/api/retail").status_code in (404, 405)
+    assert clean.post("/api/retail", json={}).status_code == 403
+    assert clean.post("/api/retail", headers={"x-prism": "local"}, json={}).json() == data
+
+
 def test_web_assets_are_self_contained(clean):
     for path in (
         "/",

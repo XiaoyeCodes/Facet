@@ -124,6 +124,19 @@ def test_latest_margin_uses_confirmed_day_or_observation(monkeypatch):
     assert warnings
 
 
+def test_calendar_retries_only_transient_network_errors(monkeypatch):
+    get_month = Mock(side_effect=[requests.ConnectionError(), (DAY,)])
+    pause = Mock()
+    monkeypatch.setattr(m, "_calendar_month", get_month)
+    monkeypatch.setattr(m, "sleep", pause)
+    assert m._sessions(DAY, DAY, NOW.date()) == [DAY]
+    pause.assert_called_once_with(1)
+    get_month.side_effect = requests.exceptions.SSLError()
+    with pytest.raises(requests.exceptions.SSLError):
+        m._sessions(DAY, DAY, NOW.date())
+    assert get_month.call_count == 3
+
+
 def test_calendar_rejects_partial_or_forged_month(monkeypatch):
     entries = [
         {"jyrq": f"2026-12-{i:02d}", "jybz": "1" if date(2026, 12, i).weekday() < 5 else "0"}

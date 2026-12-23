@@ -1,10 +1,8 @@
 import {
   E,
-  I,
   num,
   pct,
   signed,
-  delta,
   brief,
   dateOnly,
   direction,
@@ -48,9 +46,9 @@ export function social(s, specs) {
   const external = cur === 'v2ex',
     broad = cur === 'broad';
   const caption = external
-    ? '截断采样，仅作独立研究'
+    ? '公开节点仅取最近一页，单独观察'
     : broad
-      ? '同日达标平台加权，不推断用户身份'
+      ? '仅对同日达标的平台加权'
       : '同一采样范围内比较，发帖意向不代表实际持仓';
   const n = cur === 'xhs' ? '小红书指数' : origins[cur];
   const dates = samples.map((r) => r.date);
@@ -92,100 +90,163 @@ export function social(s, specs) {
   };
   const top = boxTitle(
     '社交情绪',
-    '小红书指数与多平台散户情绪　' + caption,
+    '查看统计无需登录。' + caption + '。',
     methods('sentiment', '分类与算法') +
       saveCSV('social', '导出统计', 'code=' + s.code) +
       btn('导入样本', 'import:social', 'plus', 'bright'),
   );
-  const intro = `<div class="grid thirds">
-  ${card(n, `<div class="hero-number">${num(current?.score, 1)}<small>${external ? '截断观察' : ' / 100'}</small></div><p class="hint">${current?.date || '没有可用观测'}</p><p class="caption">${E(current?.reason || (!current ? '需提供获准数据才能计算。' : '按历史基线计算'))}</p>`, external ? '' : btn('历史检验', 'test:' + cur, 'graph', 'text'))}
-  ${card(
-    '样本覆盖',
-    `<div class="stats">${metric('讨论数', check(x, 'count')) + metric('独立作者', check(x, 'authors')) + metric('新增作者', check(x, 'new_authors'))}</div>
-    <p class="caption">${x?.raw_count == null ? '没有取得可比样本。作者数缺失不代表零参与。' : `原始 ${x.raw_count} 条，迟到 ${x.late_count ?? 0} 条。${external ? '本批按首次可见日列示，不能推算全平台。' : broad ? '跨平台作者按账号计，未尝试跨站识别个人。' : '股票占比 ' + pct(x.stock_share) + '，仅稳定全量分母可计。'}`}</p>`,
-  )}
-  ${card(
-    '变化速度',
-    `<div class="stats">${metric('分数日差', signed(x?.speed, 1, ' 点')) + metric('极端情绪', x?.extreme === true ? '是' : x?.extreme === false ? '否' : '—')}</div>
-    <p class="caption">低于等于 10 或高于等于 90 分为极端区间。每平台至少 ${cfg.min_posts} 条有效讨论，过去 ${cfg.window} 日至少 ${cfg.min_days} 个有效日。</p>`,
-  )}
-  </div>`;
+  const main = ['xhs', 'weibo', 'douyin'];
+  const latest = s.status?.jobs?.find((job) => job.finished && !job.name?.startsWith('CSV'));
+  const warnings = (latest?.warnings || []).filter((w) => w.startsWith('社交公开样本 · '));
+  const failed = (p) => warnings.some((w) => w.startsWith('社交公开样本 · ' + names[p] + ' '));
+  const status = (p) => {
+    const r = m[p];
+    if (failed(p)) return '采集异常';
+    if (!r) return '未接入样本';
+    if (r.truncated) return '截断样本';
+    if (r.score != null) return r.date === m.broad?.date ? '可评分' : '往期评分';
+    if (r.count == null) return '无可用样本';
+    if (r.reason && !/^(有效股票讨论不足|同口径有效历史不足)/.test(r.reason)) return '口径待核对';
+    return r.count < cfg.min_posts ? '当日讨论不足' : '历史基线不足';
+  };
+  const coverage = m.broad?.coverage ?? 0;
+  const rules = `各平台当日至少 ${cfg.min_posts} 条有效讨论，且此前 ${cfg.window} 个交易日内至少有 ${cfg.min_days} 个同口径有效日。宝妈指数需至少 ${cfg.min_platforms} 个主平台同日达标。`;
+  const v = m.v2ex;
+  const v2 = card(
+    'V2EX · 免登录公开样本',
+    (v
+      ? `<div class="stats">${metric('首次收录主帖', num(v.raw_count, 0)) + metric('A 股有效讨论', check(v, 'count')) + metric('独立作者', check(v, 'authors'))}</div>
+        <p class="hint">${E(v.date)} 批次 · 股票与投资节点</p>`
+      : '<p class="summary-text">暂未取得公开主帖</p>') +
+      '<p class="caption">仅采集各节点最近一页，可能包含旧帖。按首次可见日统计，不参与三平台评分，也不代表全网情绪。</p>' +
+      btn('查沪市个人开户月报', 'retail', 'arrow', 'text'),
+    failed('v2ex') ? badge('采集异常', 'watch') : external || !v ? badge('独立观察') : btn('查看样本', 'v2ex', 'arrow', 'text'),
+  );
+  const published = current?.score != null;
+  const noMain = !main.some((p) => m[p]);
+  const broadStatus = main.some(failed) ? '采集异常' : noMain ? '未接入样本' : '同日达标平台不足';
+  const label = broad ? broadStatus : status(cur);
+  const source = { xhs: '小红书笔记', weibo: '微博原帖', douyin: '抖音视频说明或转写' };
+  const reason = broad
+    ? noMain && !main.some(failed)
+      ? '小红书、微博和抖音均缺少获准使用的样本。登录个人账号不会补齐数据。'
+      : '宝妈指数汇总小红书、微博和抖音的合格样本，不推断作者身份。'
+    : current
+      ? current.reason || label
+      : failed(cur)
+        ? '最近一次采集未取得可用样本，详见下方采集提示。'
+        : `本站尚未取得获准使用的${source[cur]}样本。登录个人账号不会补齐数据。`;
+  const summary = external ? v2 : card(
+    n,
+    (published
+      ? `<div class="hero-number">${num(current.score, 1)}<small> / 100</small></div>
+         <p class="hint">${E(current.date)} · 分数日差 ${signed(x?.speed, 1, ' 点')}${x?.extreme ? ' · 极端区间' : ''}</p>
+         <p class="caption">分数 ≤ 10 或 ≥ 90 时进入极端区间。</p>`
+      : `<p class="summary-text">${E(reason)}</p>` +
+        (broad
+          ? `<p class="hint">同日可评分 ${coverage} / 3 个平台，至少需要 ${cfg.min_platforms} 个。</p>`
+          : current
+            ? `<p class="hint">有效讨论 ${check(current, 'count')} / ${cfg.min_posts} 条 · 有效历史 ${num(current.history_days, 0)} / ${cfg.min_days} 日</p>`
+            : '<p class="caption">需由数据提供方授权。热门榜单无法核实独立作者和发帖意向，缺失值保留为空。</p>')) +
+      (!published && (!current || (broad && noMain)) ? '<div class="inline">' + btn('使用 CSV 模板', 'import:social', 'file', 'text') + '</div>' : ''),
+    published ? btn('历史检验', 'test:' + cur, 'graph', 'text') : badge(label, 'watch'),
+  );
+  const sampleCard = !external && x?.count != null
+    ? card(
+        '样本覆盖',
+        `<div class="stats">${metric('讨论数', check(x, 'count')) + metric('独立作者', check(x, 'authors')) + metric('新增作者', check(x, 'new_authors'))}</div>
+         <p class="caption">原始 ${num(x.raw_count, 0)} 条，迟到 ${num(x.late_count, 0)} 条。${broad ? '跨平台作者按账号计。' : '股票占比 ' + pct(x.stock_share) + '，仅稳定全量分母可计。'}</p>`,
+      )
+    : '';
+  const intro = external ? summary : `<div class="grid ${sampleCard ? 'thirds' : 'duo'}">${summary + sampleCard + v2}</div>`;
   const active = m.broad?.contributors || [];
   const platforms = card(
-    '多平台贡献',
+    '宝妈指数 · 三平台覆盖',
+    `<p class="hint">${rules}</p>` +
     table(
-      ['平台', '最近样本', '讨论数', '作者', '历史日', '情绪分', '权重', '贡献点', '状态'],
-      ['xhs', 'weibo', 'douyin', 'v2ex'].map((p) => {
+      ['平台', '状态', '最近样本', '有效讨论', '独立作者', '有效历史日', '情绪分', '权重', '贡献点'],
+      main.map((p) => {
         const r = m[p],
           a = active.find((v) => v.platform === p);
         return [
           `<button class="table-btn" data-set="platform" data-value="${p}">${names[p]}</button>`,
-          r?.date || '—',
+          badge(status(p), failed(p) ? 'watch' : r?.score == null ? 'muted' : ''),
+          E(r?.date || '—'),
           check(r, 'count'),
           check(r, 'authors'),
           num(r?.history_days, 0),
           num(r?.score, 1),
           pct(a?.weight * 100, 0),
           num(a?.contribution),
-          p === 'v2ex' ? '单列观察' : r?.score != null ? '可计算' : !r ? '待接入' : '积累中',
         ];
       }),
-      `只有同日满足条件的 ${cfg.min_platforms} 个及以上主平台才发布宝妈指数。当前批次覆盖 ${m.broad?.coverage || 0} / 3。V2EX 永不计入。`,
+      `${!noMain && m.broad?.date ? E(m.broad.date) + ' 批次' : '当前'}可评分 ${coverage} / 3。各平台列出最近样本，只有同日达标且参与合成的平台显示权重与贡献。迟到样本不回填历史。`,
     ),
-    link('sources', '接入方式'),
+    link('sources', '查看数据来源'),
   );
-  const lastBatch = m.v2ex;
+  const notice = warnings.length
+    ? card('最近一次采集提示', `<div class="warning-list">${warnings.map((w) => '<p>' + E(w) + '</p>').join('')}</div><p class="caption">已有批次保留原日期。</p>`, badge(E(brief(latest.finished)), 'watch'))
+    : '';
   const detail =
-    x?.count != null
+    x?.count > 0 && (!broad || published)
       ? `<div class="grid duo">
    ${card(
      '意向分布',
      `<div class="bars">${Object.entries(topics)
        .slice(2)
        .map(([k, t]) => `<div><span>${t}</span>${rail(x[k])}<b>${pct(x[k])}</b></div>`)
-       .join(
-         '',
-       )}</div><p class="caption">标签可以重叠。广告、反讽、劝阻与引用等按规则处理，未经独立人工抽样校准。</p>`,
+       .join('')}</div><p class="caption">标签可以重叠。广告、反讽、劝阻与引用等按规则处理，未经独立人工抽样校准。</p>`,
    )}
    ${card(
-     '审查样本',
-     `<div class="stats">${metric('讨论量变化', signed(x.volume_change, 1)) + metric('作者变化', signed(x.author_change, 1))}</div><p class="caption">${E(x.scope || '各平台按可比口径加权')}<br>可用时间　${brief(x.available_at)}</p>
-   <p class="hint">${links.join('　') || '跨平台汇总请在平台详情查证。'}</p>`,
+     '样本口径',
+     (published
+       ? `<div class="stats">${metric('讨论量变化', signed(x.volume_change, 1)) + metric('作者变化', signed(x.author_change, 1))}</div>`
+       : '') +
+     `<p class="hint">${E(x.scope || '各平台按可比口径加权')}<br>可用时间　${E(brief(x.available_at))}</p>
+      <p class="caption">${links.join('　') || '仅展示汇总统计。'}</p>`,
    )}
    </div>`
-      : card(
-          '数据接入',
-          gap(
-            '本项尚无可比的公开样本',
-            '原始笔记、博文或视频描述需要授权。没有合格数据时，趋势、作者数和分数均留空。',
-            btn('使用 CSV 模板', 'import:social', 'file'),
-          ),
-        );
-  const v2 = external
-    ? ''
-    : card(
-        '独立观察　V2EX',
-        lastBatch
-          ? `<p class="summary-text">${lastBatch.date} 首次发现 ${lastBatch.raw_count} 条主帖，其中 ${lastBatch.count} 条明确讨论 A 股，涉及 ${lastBatch.authors} 位作者。</p><p class="caption">节点最近一页存在截断与旧帖，不能用于推断当日全网情绪。</p>`
-          : gap('尚未采集该节点'),
-        btn('核对分类', 'v2ex', 'external', 'text'),
-      );
+      : '';
+  const history = samples.filter((row) => row.count != null);
+  const hasScores = history.some((row) => row.score != null);
+  if (!hasScores) {
+    specs.social = {
+      dates: history.map((row) => row.date),
+      series: [{ name: '有效讨论数', data: history.map((row) => row.count), type: 'bar', precision: 0 }],
+    };
+  }
+  const historyTitle = hasScores ? '样本数与情绪历史' : '各批次有效讨论数';
+  const sampleDate = broad && x?.raw_count == null ? null : x?.date;
   return (
     top +
-    `<div class="filter-row">${tabs('platform', origins, cur, '样本平台')}<span>${E(n)} · ${E(x?.date || '待接入')}</span></div>` +
+    `<div class="filter-row">${tabs('platform', origins, cur, '样本平台')}<span>${E(n)} · ${sampleDate ? '最近批次 ' + E(sampleDate) : '暂无样本'}</span></div>` +
     intro +
-    platforms +
-    detail +
-    (samples.length > 1 ? card('样本数与情绪历史', chart('social', '有效讨论数和得分', 'tall')) : '') +
-    v2 +
-    (samples.length > 1
-      ? `<div class="grid ${broad ? '' : 'duo'}">${broad ? '' : card('新增作者与讨论量日变化', chart('pulse', '新增作者和讨论量日变化') + '<p class="caption">左轴为新增账号，右轴为讨论量较上一交易日的变化。相邻两日须满足同一采样条件。</p>')}${card('情绪表达占比', chart('intent', '进取意向、恐慌、梭哈与怕踏空占比'))}</div>`
+    notice +
+    (external ? detail + platforms : platforms + detail) +
+    (history.length > 1 ? card(historyTitle, chart('social', historyTitle, 'tall')) : '') +
+    (history.length > 1 && history.some((row) => row.aggressive != null)
+      ? `<div class="grid ${broad || external ? '' : 'duo'}">${broad || external ? '' : card('新增作者与讨论量日变化', chart('pulse', '新增作者和讨论量日变化') + '<p class="caption">左轴为新增账号，右轴为讨论量较上一交易日的变化。相邻两日须满足同一采样条件。</p>')}${card('情绪表达占比', chart('intent', '进取意向、恐慌、梭哈与怕踏空占比'))}</div>`
       : '') +
     card(
       '检验民间说法',
       `<div class="questions">${btn('讨论量暴增后，一个月表现如何？', 'test:xhs_jump', 'graph') + btn('单纯讨论量高呢？', 'test:xhs_volume', 'graph') + btn('新增作者有用吗？', 'test:xhs_authors', 'graph') + btn('梭哈意愿高企时，回撤是否更深？', 'test:allin', 'graph')}</div>`,
     )
   );
+}
+
+export function retailTable(report) {
+  const series = new Map(report.items.map(x => [x.month, x.accounts]));
+  const rows = report.items.slice().reverse().map(({month, accounts}) => {
+    const [y, m] = month.split('-').map(Number);
+    function change(n) {
+      const base = series.get(new Date(Date.UTC(y, m - 1 - n, 1)).toISOString().slice(0, 7));
+      return base ? pct(100 * (accounts / base - 1), 2) : '—';
+    }
+    return [E(month), num(accounts, 0), change(1), change(12)];
+  });
+  return '<p class="caption">沪市个人 A 股新开户数按户统计，同一人可有多个账户。月报只用于观察参与度，不纳入情绪评分或历史回测。</p>' +
+    table(['月份', '开户数（户）', '环比', '同比'], rows, '本机查询于 ' + brief(report.seen)) +
+    out('https://www.sse.com.cn/aboutus/publication/monthly/investor/', '上交所月报');
 }
 
 export function views(s, specs) {

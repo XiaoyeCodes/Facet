@@ -13,7 +13,7 @@ from calendar import monthrange
 from datetime import date, datetime, time, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from functools import lru_cache
-from time import monotonic
+from time import monotonic, sleep
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
@@ -83,6 +83,25 @@ def _now() -> datetime:
 
 class _SourceError(ValueError):
     """仅携带本模块编写的安全提示，不转发网络异常的原始正文。"""
+
+
+def _read_with_retry(read, pause):
+    """同一公开 GET 遇瞬时故障时只重试一次，不重试访问限制、证书或数据错误。"""
+    try:
+        return read()
+    except requests.HTTPError as exc:
+        if (
+            exc.response is None
+            or exc.response.status_code not in (408, 500, 502, 503, 504)
+            or exc.response.headers.get("Retry-After")
+        ):
+            raise
+    except (requests.exceptions.SSLError, requests.exceptions.ProxyError):
+        raise
+    except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError):
+        pass
+    pause(1)
+    return read()
 
 
 def _get(url: str, referer: str | None = None) -> tuple[bytes, str | None]:
@@ -171,7 +190,9 @@ def _sessions(left: date, right: date, today: date) -> list[date]:
     cursor = right
     while cursor >= left and len(days) < _MAX_REPORTS:
         with _LOCK:
-            month = _calendar_month(cursor.year, cursor.month, today)
+            month = _read_with_retry(
+                lambda day=cursor: _calendar_month(day.year, day.month, today), sleep
+            )
         days.extend(d for d in reversed(month) if left <= d <= right)
         cursor = cursor.replace(day=1) - _DAY
     return sorted(days[:_MAX_REPORTS])

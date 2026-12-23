@@ -1,6 +1,10 @@
 # 棱镜 Facet · A 股情绪、估值与风险观察
 
-本机运行的中文研究网站，默认跟踪沪深 300，可切换中证 500、中证 1000 和上证指数。用交易数据观察风险偏好，用获准的社交样本和有出处的观点检验假设。每个分数都可以追到观测日期、来源与计算方法。没有样本时留空。
+[公开网站](https://facet-ashare.zhangxiaoye042.chatgpt.site/) · [社交情绪](https://facet-ashare.zhangxiaoye042.chatgpt.site/terminal/#social) · [采集记录](https://facet-ashare.zhangxiaoye042.chatgpt.site/terminal/#sources) · [GitHub Actions](https://github.com/XiaoyeCodes/Facet/actions/workflows/facet-daily.yml)
+
+公开站每天北京时间 20:35 计划更新，必要时 22:35 补跑。任务由 GitHub 托管，电脑关机也可运行。详见[云端更新和故障处理](docs/cloud.md)。下文介绍独立运行的本机版。
+
+默认跟踪沪深 300，可切换中证 500、中证 1000 和上证指数。用交易数据观察风险偏好，用获准的社交样本和有出处的观点检验假设。每个分数都可以追到观测日期、来源与计算方法。没有样本时留空。
 
 ## 打开网站
 
