@@ -154,6 +154,15 @@ def validate(feed, asof):
         ):
             raise ValueError("Invalid retail proxy for " + code)
         paths = read(code + "-paths")
+        bottom = read(code + "-bottom")
+        current = bottom["latest"]["frenzy"]
+        if (
+            bottom["asof"] != asof
+            or (current is None) != (score is None)
+            or (score is not None and abs(current - score) > 1e-6)
+            or len(bottom["rows"]) != 54
+        ):
+            raise ValueError("Stale or incomplete bottom study for " + code)
         for h in (5, 20, 60):
             if len(paths[str(h)]) != n or any(
                 x is not None for x in paths[str(h)][-h:]
@@ -237,7 +246,7 @@ def main():
     request("/api/release/" + revision, key, body)
     if json.loads(request("/feed/current.json"))["id"] != revision:
         raise ValueError("Release not visible")
-    for name in ["meta", "sources", *[c + "-desk" for c in CODES]]:
+    for name in ["meta", "sources", *[c + s for c in CODES for s in ("-desk", "-bottom")]]:
         public = request(f"/feed/{revision}/{name}.bin")
         if public != (feed / (name + ".bin")).read_bytes():
             raise ValueError("Public readback mismatch for " + name)

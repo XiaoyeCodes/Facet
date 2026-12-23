@@ -38,6 +38,11 @@ def test_cold_status_and_metadata_are_offline(clean):
     assert overview["asof"] is None and not overview["latest"] and len(overview["alerts"]) == 1
     assert clean.get("/api/trends").json()["base"] is None
     assert clean.get("/api/history").json()["date"] == []
+    study = clean.get("/api/bottom").json()
+    assert study["asof"] is None and len(study["rows"]) == 54
+    assert all(not r["events"] and r["mean_return"] is None for r in study["rows"])
+    assert clean.get("/api/export/bottom?period=test&horizon=5").status_code == 200
+    assert clean.get("/api/export/bottom?period=bad").status_code == 422
     assert not clean.get("/api/social").json()["items"]
     assert clean.get("/api/trace?date=2008-01-01").status_code == 422
     assert clean.get("/api/backtest").status_code == 422
@@ -60,6 +65,7 @@ def test_web_assets_are_self_contained(clean):
         "/",
         "/hero.js",
         "/main.js",
+        "/bottom.js",
         "/vendor/three/three.module.js",
         "/vendor/three/addons/environments/RoomEnvironment.js",
         "/vendor/inter-variable.woff2",

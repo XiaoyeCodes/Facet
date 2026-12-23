@@ -11,7 +11,7 @@ from threading import RLock
 import numpy as np
 import pandas as pd
 
-from . import frenzy, frenzy_validation
+from . import bottom, frenzy, frenzy_validation
 from .factors import (
     PLATFORMS,
     SIGNALS,
@@ -309,6 +309,10 @@ class Book:
             "alerts": self.alerts,
             "spark": _points(self.frame.close.tail(50)),
         }
+
+    @cached_property
+    def bottom_report(self):
+        return bottom.report(self.full if self.days else self.frame)
 
     @cached_property
     def frenzy_report(self):

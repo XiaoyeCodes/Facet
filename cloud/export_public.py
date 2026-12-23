@@ -84,6 +84,7 @@ def public_one(args):
     if b.missing_days or not b.days:
         raise ValueError("Incomplete market history for " + code)
     save(code + "-desk", scrub(b.dashboard()))
+    save(code + "-bottom", b.bottom_report)
     save(code + "-opinions", scrub(dict(items=b.opinions, summary=b.opinion_summary)))
     save(code + "-social", scrub(dict(items=b.social, summary=b.summary)))
     hist = b.history(

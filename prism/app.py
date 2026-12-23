@@ -169,6 +169,10 @@ def create_app(db=None, cfg=None, auto=True):
         data.update(base=dates[start] if start is not None else None, relative=rebased)
         return data
 
+    @app.get("/api/bottom")
+    def bottom_report(code: str | None = None):
+        return research.get(code).bottom_report
+
     @app.get("/api/history")
     def history(
         code: str | None = None,
@@ -294,9 +298,20 @@ def create_app(db=None, cfg=None, auto=True):
         split: float = Query(cfg["split"], ge=0.4, le=0.9),
         horizon: int = 20,
         vintage: str = "history",
+        period: str = "test",
     ):
         b = research.get(code)
-        if kind == "history":
+        if kind == "bottom":
+            if period not in ("all", "train", "test") or horizon not in (5, 20, 60):
+                raise ValueError("无效的回测区间或持有期")
+            rows = [
+                dict(code=b.code, strategy=r["strategy"], period=period, horizon=horizon, **event)
+                for r in b.bottom_report["rows"]
+                if r["period"] == period and r["horizon"] == horizon
+                for event in r["events"]
+            ]
+            keys = list(rows[0]) if rows else ["code", "strategy", "period", "horizon", "date"]
+        elif kind == "history":
             data = b.history(0)
             rows = [dict(zip(data.keys(), v)) for v in zip(*data.values())]
             keys = list(data)

@@ -128,6 +128,7 @@ export async function api(route,payload) {
   if(op==='ask')return ask(payload);
   if(!Object.hasOwn((await load('meta')).config.indices,code))throw new Error('未知指数');
   if(op==='overview')return load(code+'-desk');
+  if(op==='bottom')return load(code+'-bottom');
   if(op==='opinions'||op==='social')return load(code+'-'+op);
   if(op==='trace')return trace(code,p.date);
   if(op==='backtest')return backtest(p);
@@ -164,6 +165,10 @@ export async function download(kind,query) {
     const fields=['date','fear','price_core','pe_rank','pb_rank','yield_gap_rank','broad','temperature',
       'frenzy','frenzy_margin','frenzy_share','frenzy_spread','frenzy_margin_rank','frenzy_share_rank','frenzy_spread_rank'].filter(k=>h[k]);
     rows=h.date.map((d,i)=>Object.fromEntries(fields.map(k=>[k,h[k][i]])));
+  }else if(kind==='bottom'){
+    const report=await api('bottom?'+query);
+    rows=report.rows.filter(r=>r.period===p.period&&r.horizon===+p.horizon)
+      .flatMap(r=>r.events.map(e=>({strategy:r.strategy,...e})));
   }else if(kind==='social'||kind==='opinions')rows=(await api(kind+'?'+query)).items;
   else if(kind==='independent')rows=await api('independent?'+query);
   else if(['events','rows','sensitivity'].includes(kind))rows=(await backtest(p))[kind];

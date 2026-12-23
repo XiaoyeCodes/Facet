@@ -25,10 +25,39 @@ globalThis.fetch=async path=>{
   return new Response(fs.readFileSync(resolve(directory,path.split('/').pop())));
 };
 const {api}=await import('../public/cloud.js');
-let combos=0, qa=0;
+let combos=0, qa=0, strategies=0;
 for (const code of Object.keys(m.config.indices)){
   let d=feed(code+'-desk');
   assert(d.asof && d.gaps.length===0);
+  const study=await api('bottom?code='+code);
+  assert.equal(study.asof,d.asof);
+  assert.equal(study.split_date,'2023-06-28');
+  const dates=feed(code+'-charts').date, paths=feed(code+'-paths');
+  const positions=new Map(dates.map((day,i)=>[day,i]));
+  assert.equal(study.rows.length,54);
+  for (const strategy of ['ice','turn','value','panic','deep','combo']){
+    for(const period of ['all','train','test'])for(const h of [5,20,60]){
+      const r=study.rows.find(x=>x.strategy===strategy && x.period===period && x.horizon===h);
+      assert(r && r.n===r.events.length && r.raw_n>=r.n);
+      let next=0;
+      for(const e of r.events){
+        const i=positions.get(e.date);
+        assert(i>=next && paths[h][i]);
+        next=i+h;
+        assert.equal(e.entry_date,dates[i+1]);
+        assert.equal(e.exit_date,dates[i+h+1]);
+        if(period==='test')assert(e.date>=study.split_date);
+        if(period==='train')assert(e.exit_date<study.split_date);
+        assert(Math.abs(e.return_pct-paths[h][i][0])<1e-7);
+        assert(Math.abs(e.drawdown_pct-paths[h][i][1])<1e-7);
+      }
+      for(const [field,key] of [['mean_return','return_pct'],['mean_drawdown','drawdown_pct']]){
+        if(r.n)assert(Math.abs(r.events.reduce((a,b)=>a+b[key],0)/r.n-r[field])<1e-7);
+        else assert.equal(r[field],null);
+      }
+      strategies++;
+    }
+  }
   const trend=await api('trends?code='+code+'&length=252');
   assert.equal(trend.date.at(-1),d.asof);
   assert.equal(trend.close.at(-1),d.latest.close);
@@ -69,4 +98,4 @@ for (const code of Object.keys(m.config.indices)){
   }
   console.log(code,d.asof,d.n);
 }
-console.log({combos,qa,files:list.length});
+console.log({combos,qa,strategies,files:list.length});
