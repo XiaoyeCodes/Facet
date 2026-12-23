@@ -93,6 +93,7 @@ def test_web_assets_are_self_contained(clean):
         "ai",
         "data-dictionary",
         "backtesting",
+        "bottom",
         "bond",
         "setup",
     ):

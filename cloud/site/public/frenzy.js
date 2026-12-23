@@ -207,7 +207,7 @@ export function frenzy(s, specs) {
   const title = boxTitle(
     '散户狂热指数',
     '用融资强度和小盘交易偏好估计市场热度，不识别投资者身份。切换基准仅改变回测结果。',
-    methods('frenzy', '计算与检验') + saveCSV('history', '导出历史', 'code=' + s.code) + (ready ? btn('完整回测', 'test:frenzy', 'graph') : ''),
+    link('bottom', '抄底策略') + methods('frenzy', '计算与检验') + saveCSV('history', '导出历史', 'code=' + s.code) + (ready ? btn('完整回测', 'test:frenzy', 'graph') : ''),
   );
   const intro = scoreCard(detail, s.d.previous?.frenzy) + rankCard(detail.components || []) +
     readout(s.d.name, h, groups.high, groups.eligible);

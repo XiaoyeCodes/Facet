@@ -25,6 +25,7 @@ DOCS = (
     "data-dictionary",
     "frenzy-sources",
     "frenzy",
+    "bottom",
     "indicators",
     "market-sources",
     "opinion-sources",

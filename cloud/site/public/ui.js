@@ -59,6 +59,7 @@ export const paths = {
   valuation: '估值对照',
   fear: '恐惧与贪婪',
   frenzy: '散户狂热指数',
+  bottom: '抄底策略对比',
   backtest: '历史回测',
   sources: '数据来源',
   ai: '研究问答',

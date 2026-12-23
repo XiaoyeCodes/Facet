@@ -1,5 +1,7 @@
 # 棱镜 Facet · A 股情绪、估值与风险观察
 
+[抄底策略回测](https://facet-ashare.zhangxiaoye042.chatgpt.site/terminal/#bottom)可对比五种低迷信号及情绪拐点与低估值组合，查看 5、20、60 日去重表现、回撤、基准和逐笔信号。详见[计算口径与样本限制](docs/bottom.md)。
+
 [公开网站](https://facet-ashare.zhangxiaoye042.chatgpt.site/) · [社交情绪](https://facet-ashare.zhangxiaoye042.chatgpt.site/terminal/#social) · [采集记录](https://facet-ashare.zhangxiaoye042.chatgpt.site/terminal/#sources) · [GitHub Actions](https://github.com/XiaoyeCodes/Facet/actions/workflows/facet-daily.yml)
 
 [散户狂热指数](https://facet-ashare.zhangxiaoye042.chatgpt.site/terminal/#frenzy)跟踪沪市融资买入强度、小盘成交占比及相对涨幅。可切换四个基准、比较持有期、查看分位计算和导出历史。详见[计算与历史检验](docs/frenzy.md)和[免登录来源核验](docs/frenzy-sources.md)。

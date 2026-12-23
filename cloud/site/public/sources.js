@@ -27,6 +27,7 @@ const titles = { social: '社交样本', valuation: '历史估值', opinions: '�
 export const docTitles = {
   indicators: '指标计算与权重',
   frenzy: '散户狂热指数 · 计算与检验',
+  bottom: '抄底策略 · 计算与检验',
   'frenzy-sources': '散户狂热指数 · 数据依据',
   backtesting: '回测与样本外验证',
   'valuation-sources': '行情与估值',

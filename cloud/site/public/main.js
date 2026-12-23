@@ -22,6 +22,7 @@ import {
 } from './ui.js';
 import { overview, valuations, fear } from './markets.js';
 import { frenzy } from './frenzy.js';
+import { bottom } from './bottom.js';
 import { views, social } from './people.js';
 import { study, researchAI, promptAt } from './study.js';
 import { sourcePage, docTitles, alertList, traceMarkup, renderDoc } from './sources.js';
@@ -40,6 +41,7 @@ const screens = {
   social,
   fear,
   frenzy,
+  bottom,
   backtest: study,
   ai: researchAI,
   sources: sourcePage,
@@ -55,6 +57,9 @@ const s = {
   plot: 'pulse',
   trendRange: '252',
   frenzyRange: 'year',
+  bottomHorizon: '20',
+  bottomPeriod: 'test',
+  bottomStrategy: 'combo',
   frenzyPlot: 'score',
   frenzyTarget: 'returns',
   frenzyHorizon: '20',
@@ -87,6 +92,7 @@ const navNames = {
   valuation: '估值',
   fear: '恐惧与贪婪',
   frenzy: '散户狂热',
+  bottom: '抄底策略',
   backtest: '回测',
   sources: '数据源',
 };
@@ -193,6 +199,8 @@ function readData(page, code) {
     req.history = api('history' + q + '&length=' + length + '&fields=' + fields);
     if (page !== 'fear') req.compare = api('compare');
     if (page === 'overview') req.trends = api('trends' + q + '&length=' + s.trendRange);
+  } else if (page === 'bottom') {
+    req.bottom = api('bottom' + q);
   } else if (page === 'frenzy') {
     req.frenzyTrend = s.d.frenzy
       ? api('history' + q + '&fields=frenzy,frenzy_margin_rank,frenzy_share_rank,frenzy_spread_rank&length=0')
@@ -346,6 +354,7 @@ async function setting(key, value) {
   if (key === 'vintage' && value === 'recorded' && s.signal === 'review') s.signal = 'view';
   if (key === 'signal' && value === 'review') s.vintage = 'history';
   const local =
+    ['bottomHorizon', 'bottomPeriod', 'bottomStrategy'].includes(key) ||
     ['frenzyRange', 'frenzyPlot', 'frenzyTarget', 'frenzyHorizon'].includes(key) ||
     ['period', 'column', 'plot', 'event', 'platform', 'viewFilter', 'valuationField'].includes(key) ||
     (s.page === 'ai' && key !== 'code');
